@@ -316,6 +316,20 @@ fn listener(
     Ok(watcher)
 }
 
+fn retry_reconnected_root(db: &Connection, root: &str) -> Result<bool> {
+    // A reconnect supersedes the offline backoff, but only successful
+    // discovery and indexing may clear their respective error messages.
+    db.execute(
+        "UPDATE watch_queue SET due=unixepoch(),attempts=0 WHERE root=? AND attempts>0",
+        [root],
+    )?;
+    Ok(db.execute(
+        "UPDATE rust_coverage SET next_check=0,retry=0 WHERE path=?
+        AND (job_issue IS NOT NULL OR (issue IS NOT NULL AND issue<>'Checking folders'))",
+        [root],
+    )? > 0)
+}
+
 fn monitor(index: Arc<Index>, root: String, stop: Arc<AtomicBool>) -> Result<()> {
     let db = index.connect()?;
     let profile = PathBuf::from(normalize(&index.profile));
@@ -349,10 +363,13 @@ fn monitor(index: Arc<Index>, root: String, stop: Arc<AtomicBool>) -> Result<()>
             let available = path.is_dir();
             if available && !online {
                 compare = now;
+                if retry_reconnected_root(&db, &root)? {
+                    crate::start_audit();
+                }
             }
             if !available {
                 watcher = None;
-                refresh = now;
+                refresh = now + Duration::from_secs(10);
             }
             online = available;
             let mode = if !online {
@@ -472,7 +489,7 @@ pub fn run(index: Arc<Index>) -> Result<()> {
             check = Instant::now() + Duration::from_secs(4);
         }
         if Instant::now() >= audit {
-            if !index.due_roots()?.is_empty() {
+            if !index.due_roots()?.is_empty() || index.next_requested_folder()?.is_some() {
                 crate::start_audit();
             }
             audit = Instant::now() + Duration::from_secs(60);
@@ -501,6 +518,31 @@ mod tests {
         let db = index.connect()?;
         db.execute("UPDATE watch_queue SET due=0", [])?;
         index.drain_changes(&db, &AtomicBool::new(false), 20)
+    }
+
+    #[test]
+    fn reconnect_resumes_deferred_work_before_clearing_errors() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let folder = tmp.path().join("share");
+        fs::create_dir(&folder)?;
+        let index = Index::open(tmp.path().join("profile"))?;
+        let root = index.add_folder(&folder)?;
+        index.audit_root(&root)?;
+        let db = index.connect()?;
+        db.execute(
+            "UPDATE rust_coverage SET refresh=1, retry=unixepoch()+300, job_issue='offline'",
+            [],
+        )?;
+        assert!(index.next_requested_folder()?.is_none());
+        assert!(retry_reconnected_root(&db, &root)?);
+        assert_eq!(index.next_requested_folder()?, Some(root.clone()));
+        assert_eq!(
+            index.status()?.folders[0].scan_issue.as_deref(),
+            Some("offline")
+        );
+        index.complete_request(&root)?;
+        assert!(!retry_reconnected_root(&db, &root)?);
+        Ok(())
     }
 
     #[test]

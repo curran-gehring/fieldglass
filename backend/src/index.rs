@@ -608,6 +608,31 @@ impl Index {
     }
 
     pub fn index_file(&self, path: &str, closed: &AtomicBool) -> Result<()> {
+        // A reconnect can briefly overlap catalog repair and live writes.
+        // Re-read the latest checkpoint on a fresh connection after contention.
+        for delay in [50, 200, 800] {
+            if closed.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            match self.index_file_once(path, closed) {
+                Err(e)
+                    if matches!(
+                        e.downcast_ref::<rusqlite::Error>()
+                            .and_then(|err| err.sqlite_error_code()),
+                        Some(
+                            rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+                        )
+                    ) =>
+                {
+                    std::thread::sleep(Duration::from_millis(delay))
+                }
+                result => return result,
+            }
+        }
+        self.index_file_once(path, closed)
+    }
+
+    fn index_file_once(&self, path: &str, closed: &AtomicBool) -> Result<()> {
         let path_on_disk = Path::new(path);
         let mut db = self.connect()?;
         let Some((category, mtime, size, note)) = db

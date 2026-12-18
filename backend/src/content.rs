@@ -77,8 +77,28 @@ struct Disposition {
     attached_pic: u8,
 }
 
+fn bundled_decoder(name: &str) -> Option<PathBuf> {
+    let base = std::env::current_exe().ok()?.parent()?.join("tools");
+    let group = match name {
+        "ffmpeg" | "ffprobe" => "ffmpeg",
+        "pdfimages" | "pdftotext" | "pdftoppm" => "poppler/bin",
+        "tesseract" => "ocr",
+        _ => return None,
+    };
+    let file = base.join(group).join(format!("{name}.exe"));
+    file.is_file().then_some(file)
+}
+
 fn process(program: impl AsRef<OsStr>, args: &[&OsStr]) -> Result<Vec<u8>> {
-    let output = hidden(program).args(args).stdin(Stdio::null()).output()?;
+    let program = program.as_ref();
+    let tool = program.to_str().and_then(bundled_decoder);
+    let mut command = hidden(tool.as_deref().map(Path::as_os_str).unwrap_or(program));
+    if program == "tesseract"
+        && let Some(dir) = tool.as_deref().and_then(Path::parent)
+    {
+        command.env("TESSDATA_PREFIX", dir.join("tessdata"));
+    }
+    let output = command.args(args).stdin(Stdio::null()).output()?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
         bail!(
@@ -582,6 +602,7 @@ fn ocr(path: &Path) -> Result<Vec<u8>> {
     let installed = PathBuf::from("C:/Program Files/Tesseract-OCR/tesseract.exe");
     let executable = configured
         .filter(|p| p.is_file())
+        .or_else(|| bundled_decoder("tesseract").map(|_| PathBuf::from("tesseract")))
         .or_else(|| installed.is_file().then_some(installed))
         .unwrap_or_else(|| PathBuf::from("tesseract"));
     process(
