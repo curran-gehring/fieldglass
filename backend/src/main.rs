@@ -38,6 +38,11 @@ struct Request {
     batches: bool,
 }
 
+fn parse_request(line: &str) -> serde_json::Result<Request> {
+    // .NET clients on a UTF-8 console send a byte order mark before the first line.
+    serde_json::from_str(line.strip_prefix('\u{feff}').unwrap_or(line))
+}
+
 #[derive(Default, Serialize)]
 struct Response {
     matches: Vec<Match>,
@@ -358,7 +363,10 @@ fn serve(profile: PathBuf) -> Result<()> {
         let mut batches = false;
         let response = if line.len() > 32_768 {
             Response::default()
-        } else if let Ok(request) = serde_json::from_str::<Request>(&line) {
+        } else if let Some(request) = parse_request(&line)
+            .map_err(|error| append_log(&index.profile, &format!("Ignored unreadable request: {error}")))
+            .ok()
+        {
             batches = request.batches;
             if !request.directory.as_os_str().is_empty() && !valid_scope(&request.directory) {
                 Response::default()
@@ -496,5 +504,24 @@ fn main() {
         }
         eprintln!("{error:#}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // .NET writes a UTF-8 byte order mark before the first line when the console
+    // input encoding is UTF-8 with a preamble (a clean Windows Sandbox does this).
+    #[test]
+    fn request_with_byte_order_mark_is_read() {
+        let request = parse_request("\u{feff}{\"directory\":\"C:\\\\docs\",\"query\":\"rental\"}").unwrap();
+        assert_eq!(request.query, "rental");
+        assert_eq!(request.directory, PathBuf::from(r"C:\docs"));
+    }
+
+    #[test]
+    fn malformed_request_is_an_error() {
+        assert!(parse_request("{\"query\":").is_err());
     }
 }
