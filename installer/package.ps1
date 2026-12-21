@@ -23,7 +23,8 @@ if($Sign){
   & python $Sign $exe.FullName
   if($LASTEXITCODE){throw "Signing $($exe.Name) failed"}
  }
- $arguments+=@('/DSign',"/Sfgsign=python `"$Sign`" `$f")
+ # $q is Inno Setup's quote; literal quotes would be escaped by PowerShell 7's argument passing.
+ $arguments+=@('/DSign',"/Sfgsign=python `$q$Sign`$q `$f")
 }
 & $Compiler @arguments "$PSScriptRoot/Fieldglass.iss"
 if($LASTEXITCODE){throw 'Installer compilation failed'}
