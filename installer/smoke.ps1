@@ -1,6 +1,6 @@
 #requires -Version 5.1
 # Runs in an unused beta profile. Only run on a disposable test account.
-param([string]$Setup = (Join-Path $PSScriptRoot 'Fieldglass-0.3.0-beta.1-windows-x64-setup.exe'))
+param([string]$Setup = (Join-Path $PSScriptRoot 'Fieldglass-0.3.0-beta.2-windows-x64-setup.exe'))
 $ErrorActionPreference='Stop'
 $base=Join-Path $env:LOCALAPPDATA 'FieldglassBeta'
 $link=Join-Path ([Environment]::GetFolderPath('Programs')) 'RustyFiles with Fieldglass Beta.lnk'

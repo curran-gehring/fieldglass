@@ -1,4 +1,4 @@
-Fieldglass 0.3.0-beta.1 | Windows x64 | Private evaluation build
+Fieldglass 0.3.0-beta.2 | Windows x64 | Private evaluation build
 
 This independent build contains a modified RustyFiles host and DirectLook. Fieldglass runs locally. Search results may include cached information from unavailable locations. Use Settings to remove a folder before disconnecting if you do not want to retain its index. Uninstall removes application files and models. It retains the local index and preferences under %LOCALAPPDATA%\FieldglassBeta.
 

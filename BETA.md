@@ -1,4 +1,4 @@
-# Fieldglass 0.3.0-beta.1
+# Fieldglass 0.3.0-beta.2
 
 See the [offline installer guide](installer/README.md) for the private evaluation package and test scripts.
 

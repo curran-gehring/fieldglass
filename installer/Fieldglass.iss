@@ -4,9 +4,9 @@
 [Setup]
 AppId={{3E788964-0A73-41B8-8C7C-7FF089C66652}
 AppName=Fieldglass Beta
-AppVersion=0.3.0-beta.1
-VersionInfoVersion=0.3.0.1
-AppVerName=Fieldglass 0.3.0 Beta 1
+AppVersion=0.3.0-beta.2
+VersionInfoVersion=0.3.0.2
+AppVerName=Fieldglass 0.3.0 Beta 2
 DefaultDirName={localappdata}\FieldglassBeta
 UsePreviousAppDir=no
 DisableDirPage=yes
@@ -16,7 +16,7 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.19041
 WizardStyle=modern
-OutputBaseFilename=Fieldglass-0.3.0-beta.1-windows-x64-setup
+OutputBaseFilename=Fieldglass-0.3.0-beta.2-windows-x64-setup
 Compression=lzma2/fast
 SolidCompression=no
 UninstallDisplayIcon={app}\bin\rustyfiles.exe

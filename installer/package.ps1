@@ -27,7 +27,7 @@ foreach ($file in 'fieldglass.exe','rustyfiles.exe','directlook.exe','rustyfiles
 }
 & $Compiler /Q "/DStage=$Stage" "/O$Output" "$PSScriptRoot/Fieldglass.iss"
 if ($LASTEXITCODE){throw 'Installer compilation failed'}
-$name='Fieldglass-0.3.0-beta.1-windows-x64-setup.exe'
+$name='Fieldglass-0.3.0-beta.2-windows-x64-setup.exe'
 $hash=(Get-FileHash -LiteralPath "$Output/$name").Hash.ToLowerInvariant()
 "$hash  $name" | Set-Content -LiteralPath "$Output/$name.sha256" -Encoding ascii
 Get-Item -LiteralPath "$Output/$name" | Select-Object Name,Length
