@@ -1,8 +1,8 @@
-# Fieldglass 0.3.0-beta.2
+# Fieldglass 0.3.0-beta.3
 
-See the [offline installer guide](installer/README.md) for the private evaluation package and test scripts.
+Most testers should use the signed setup program from the [latest release](https://github.com/curran-gehring/fieldglass/releases/latest). The [installer guide](installer/README.md) explains how it is built and tested.
 
-This Windows x64 source preview is for developers testing a pinned RustyFiles integration. It does not include prebuilt binaries, model weights, an index, credentials or a signed installer. The app uses a debug host and an optimized provider. Search results depend on extraction coverage, sampling and ranking. Exact file names and codes avoid approximate expansion. Unreadable files may remain searchable only by path.
+The source build is for developers testing the pinned RustyFiles integration. It uses a debug host and an optimized provider; the setup program uses an optimized host. Search results depend on extraction coverage, sampling and ranking. Exact file names and codes avoid approximate expansion. Unreadable files may remain searchable only by path.
 
 ## Repeatable checks
 

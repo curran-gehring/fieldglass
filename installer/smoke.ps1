@@ -1,6 +1,6 @@
 #requires -Version 5.1
 # Runs in an unused beta profile. Only run on a disposable test account.
-param([string]$Setup = (Join-Path $PSScriptRoot 'Fieldglass-0.3.0-beta.2-windows-x64-setup.exe'))
+param([string]$Setup = (Join-Path $PSScriptRoot 'Fieldglass-0.3.0-beta.3-windows-x64-setup.exe'))
 $ErrorActionPreference='Stop'
 $base=Join-Path $env:LOCALAPPDATA 'FieldglassBeta'
 $link=Join-Path ([Environment]::GetFolderPath('Programs')) 'RustyFiles with Fieldglass Beta.lnk'
@@ -47,14 +47,22 @@ foreach ($tool in 'pdfimages','pdftotext','pdftoppm') {
 if ($LASTEXITCODE){throw 'Index failed'}
 $state=(& $exe --status | ConvertFrom-Json).folders[0]
 $state | ConvertTo-Json
-if ($state.files -ne 3 -or $state.indexed_passages -lt 2 -or $state.recording_moments -lt 1 -or $state.photos -lt 1){throw 'Incomplete sample'}
+# notes.txt gives one passage; OCR of photo.png gives another only when Tesseract is installed.
+$ocr=Test-Path 'C:\Program Files\Tesseract-OCR\tesseract.exe'
+$passages=if ($ocr) {2} else {1}
+if ($state.files -ne 3 -or $state.indexed_passages -lt $passages -or $state.recording_moments -lt 1 -or $state.photos -lt 1){throw 'Incomplete sample'}
 function Assert-Result([string]$Query,[string]$File){
  $request=@{directory=$doc;query=$Query} | ConvertTo-Json -Compress
  $reply=$request | & $exe --stdio | ConvertFrom-Json
  if($reply.matches.path -notcontains "$doc\$File"){throw "No match for $Query"}
  Write-Output "PASS $Query -> $File"
 }
-Assert-Result 'BLUE ORCHARD' 'photo.png'
+# Setup does not install OCR; text inside images is searchable once Tesseract is installed.
+if ($ocr) {
+ Assert-Result 'BLUE ORCHARD' 'photo.png'
+} else {
+ Write-Output 'SKIP BLUE ORCHARD -> photo.png: Tesseract OCR is not installed'
+}
 Assert-Result 'rental contract' 'notes.txt'
 & $exe --remove-folder $doc | Out-Null
 $empty=& $exe --status | ConvertFrom-Json

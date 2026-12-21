@@ -9,7 +9,15 @@ Fieldglass adds local content search to RustyFiles. Describe a photo, a scene, a
 - **Photos inside documents.** The index can identify embedded raster pictures in PDFs, Word documents, PowerPoint slides, and Excel sheets.
 - **Folder and filename matches.** Unquoted terms can match across a path. For example, `bag art` finds files inside `Bags Artwork`. Formats such as Illustrator, Photoshop, and InDesign are searchable by name and location. Fieldglass does not extract their native design contents.
 
-## Windows x64 developer beta · 0.3.0-beta.2
+## Install · Windows x64 beta 0.3.0-beta.3
+
+Download **Fieldglass-0.3.0-beta.3-windows-x64-setup.exe** from the [latest release](https://github.com/curran-gehring/fieldglass/releases/latest) and run it. No administrator rights or developer tools are needed. Setup downloads about 1 GB (the EmbeddingGemma 2 model, llama.cpp, FFmpeg and Poppler) from their publishers and checks each file's SHA-256. Then open **RustyFiles with Fieldglass Beta** from Start and add a small folder under **Settings → Search → File search and index** first.
+
+To search text in scanned PDFs and images, also install [Tesseract OCR](https://github.com/UB-Mannheim/tesseract). Fieldglass finds it in `C:\Program Files\Tesseract-OCR`.
+
+The index at `%LOCALAPPDATA%\FieldglassBeta` stores local paths, extracted content and vectors, so treat it as private. Uninstalling keeps it. Fieldglass searches locally.
+
+## Build from source
 
 This independent search integration builds a patched copy of RustyFiles. Read the [build prerequisites](rustyfiles/README.md) and [beta test plan](BETA.md) first. From the extracted folder in PowerShell 7.2 or newer, run
 
@@ -18,7 +26,7 @@ This independent search integration builds a patched copy of RustyFiles. Read th
 ./install.ps1
 ```
 
-Open **RustyFiles with Fieldglass Beta** from Start. Choose a small folder in Settings before indexing a large library. The separate profile at `%LOCALAPPDATA%\FieldglassBeta` stores local paths, extracted content and vectors. Treat the index as sensitive. Installation needs internet access for source, dependencies, models and runtime. Fieldglass searches locally.
+Open **RustyFiles with Fieldglass Beta** from Start. The source build uses the same profile as the setup program, so install only one of them. It needs internet access for source, dependencies, models and runtime.
 
 For another fork, apply [the patch](rustyfiles/fieldglass.patch) at RustyFiles commit `566067d971a7ee589d3fae86cdcf4a7529928d99`. Other clients can use the [provider protocol](rustyfiles/PROTOCOL.md).
 
