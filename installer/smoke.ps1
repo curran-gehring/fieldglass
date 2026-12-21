@@ -53,7 +53,19 @@ $passages=if ($ocr) {2} else {1}
 if ($state.files -ne 3 -or $state.indexed_passages -lt $passages -or $state.recording_moments -lt 1 -or $state.photos -lt 1){throw 'Incomplete sample'}
 function Assert-Result([string]$Query,[string]$File){
  $request=@{directory=$doc;query=$Query} | ConvertTo-Json -Compress
- $reply=$request | & $exe --stdio | ConvertFrom-Json
+ # Windows PowerShell 5.1 never starts a windowed program whose input is piped
+ # ($request | & $exe returns nothing), so drive --stdio as a process.
+ $start=New-Object Diagnostics.ProcessStartInfo $exe,'--stdio'
+ $start.UseShellExecute=$false; $start.RedirectStandardInput=$true; $start.RedirectStandardOutput=$true
+ $provider=[Diagnostics.Process]::Start($start)
+ $provider.StandardInput.WriteLine($request); $provider.StandardInput.Close()
+ $reading=$provider.StandardOutput.ReadToEndAsync()
+ if (!$provider.WaitForExit(120000)){
+  $provider.Kill()
+  throw "Provider timed out for $Query"
+ }
+ if ($provider.ExitCode){throw "Provider failed for $Query"}
+ $reply=$reading.Result | ConvertFrom-Json
  if($reply.matches.path -notcontains "$doc\$File"){throw "No match for $Query"}
  Write-Output "PASS $Query -> $File"
 }
