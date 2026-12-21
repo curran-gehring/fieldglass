@@ -16,6 +16,10 @@ use crate::model::{DIMENSIONS, Model};
 
 const VERSION: i64 = 1;
 const MIN_MEDIA: f32 = 0.62;
+// sum(body<>'') matches the passages_text expression, so the count never reads a body.
+const STATUS_PASSAGES: &str = "SELECT coalesce(sum(p.body<>''),0) FROM passages p JOIN files f ON f.path=p.path WHERE f.root=?";
+const STATUS_MOMENTS: &str = "SELECT coalesce(sum(m.kind='photo'),0),coalesce(sum(m.kind IN ('audio','video')),0)
+    FROM media_moments m JOIN files f ON f.path=m.path WHERE f.root=?";
 
 #[derive(Serialize, Clone)]
 pub struct Match {
@@ -217,7 +221,11 @@ impl Index {
             CREATE INDEX IF NOT EXISTS files_root ON files(root);
             CREATE TABLE IF NOT EXISTS passages(id INTEGER PRIMARY KEY,path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
                 name TEXT NOT NULL,location TEXT NOT NULL,body TEXT NOT NULL,vector BLOB);
-            CREATE INDEX IF NOT EXISTS passages_path ON passages(path);
+            -- Settings' --status counts text passages and media kinds per folder; these two
+            -- indexes answer it without reading bodies or the inline media vectors.
+            -- passages_text replaces passages_path: it leads with path, so it serves the same lookups.
+            CREATE INDEX IF NOT EXISTS passages_text ON passages(path,body<>'');
+            DROP INDEX IF EXISTS passages_path;
             CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(name,body,content='passages',content_rowid='id',
                 tokenize='unicode61 remove_diacritics 2');
             CREATE TRIGGER IF NOT EXISTS passage_add AFTER INSERT ON passages BEGIN
@@ -227,6 +235,7 @@ impl Index {
             CREATE TABLE IF NOT EXISTS media_moments(path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
                 kind TEXT NOT NULL,start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL,vector BLOB NOT NULL,
                 location TEXT NOT NULL DEFAULT '',PRIMARY KEY(path,kind,start_ms)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS media_moments_kind ON media_moments(path,kind);
             CREATE TABLE IF NOT EXISTS media_progress(path TEXT NOT NULL REFERENCES files(path) ON DELETE CASCADE,
                 kind TEXT NOT NULL,version INTEGER NOT NULL,completed INTEGER NOT NULL,PRIMARY KEY(path,kind)) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS rust_text_vectors(id INTEGER PRIMARY KEY REFERENCES passages(id) ON DELETE CASCADE,vector BLOB NOT NULL);
@@ -1024,9 +1033,8 @@ impl Index {
             statement.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))?
         {
             let (path, files, limited_files) = row?;
-            let indexed_passages = db.query_row("SELECT count(*) FROM passages p JOIN files f ON f.path=p.path WHERE f.root=? AND p.body<>''", [&path], |r| r.get(0))?;
-            let (photos, recording_moments) = db.query_row("SELECT coalesce(sum(m.kind='photo'),0),coalesce(sum(m.kind IN ('audio','video')),0)
-                FROM media_moments m JOIN files f ON f.path=m.path WHERE f.root=?", [&path], |r| Ok((r.get(0)?,r.get(1)?)))?;
+            let indexed_passages = db.query_row(STATUS_PASSAGES, [&path], |r| r.get(0))?;
+            let (photos, recording_moments) = db.query_row(STATUS_MOMENTS, [&path], |r| Ok((r.get(0)?,r.get(1)?)))?;
             let (last_complete_walk,directories_seen,eligible_files_seen,scan_issue,retry_at) =
                 db.query_row("SELECT last_ok,directories,eligible,coalesce(issue,job_issue),
                 CASE WHEN issue IS NOT NULL AND issue<>'Checking folders' THEN next_check ELSE nullif(retry,0) END
@@ -1361,5 +1369,56 @@ mod tests {
         vector[21] = 1.0;
         assert_eq!(cosine(&encode(&vector), &vector), 1.0);
         assert_eq!(cosine(&[0, 0], &vector), 0.0);
+    }
+
+    #[test]
+    fn status_counts_text_photos_and_recordings_per_folder() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let full = tmp.path().join("full");
+        let empty = tmp.path().join("empty");
+        fs::create_dir(&full)?;
+        fs::create_dir(&empty)?;
+        let index = Index::open(tmp.path().join("profile"))?;
+        let full = index.add_folder(&full)?;
+        let empty = index.add_folder(&empty)?;
+        let db = index.connect()?;
+        let file = format!("{full}a.txt");
+        db.execute("INSERT INTO files VALUES(?,?,'Text',0,0,'')", params![file, full])?;
+        for body in ["kept", "", "also kept"] {
+            db.execute("INSERT INTO passages(path,name,location,body) VALUES(?,'','',?)", params![file, body])?;
+        }
+        for (kind, start) in [("photo", 0), ("photo", 1), ("audio", 2), ("video", 3)] {
+            db.execute("INSERT INTO media_moments(path,kind,start_ms,end_ms,vector) VALUES(?,?,?,0,x'00')", params![file, kind, start])?;
+        }
+        let status = index.status()?;
+        let folder = |path: &str| status.folders.iter().find(|f| f.path == path).unwrap();
+        let counts = |f: &Source| (f.files, f.indexed_passages, f.photos, f.recording_moments);
+        assert_eq!(counts(folder(&full)), (1, 2, 2, 2));
+        assert_eq!(counts(folder(&empty)), (0, 0, 0, 0));
+        Ok(())
+    }
+
+    // Settings gives --status 30 s. Reading passage bodies and the 1 KB vectors stored
+    // inline in media_moments took 18-50 s on a 1.6 GB index; these counts must come
+    // from indexes alone.
+    #[test]
+    fn status_counts_read_covering_indexes() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let index = Index::open(tmp.path().join("profile"))?;
+        let db = index.connect()?;
+        for (sql, covering) in [
+            (STATUS_PASSAGES, "COVERING INDEX passages_text "),
+            (STATUS_MOMENTS, "COVERING INDEX media_moments_kind "),
+        ] {
+            let plan = db
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?
+                .query_map(["root"], |r| r.get::<_, String>(3))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            assert!(
+                plan.iter().any(|step| step.contains(covering)),
+                "{sql}: {plan:?}"
+            );
+        }
+        Ok(())
     }
 }
